@@ -27,6 +27,47 @@ RomakaseOS follows the "omakase" idea from [Omarchy](https://omarchy.org):
 the project picks good defaults for shaders, scaling, hotkeys and theme, so
 you do not have to. You can still change every default in one text file.
 
+## About this fork: Nintendo DS support
+
+This fork adds **Nintendo DS (`nds`)** support on top of upstream
+[bjarneo/romakase](https://github.com/bjarneo/romakase) (rebased on
+**v0.9.0**), primarily for Anbernic H700 handhelds such as the **RG35XX Pro**,
+which do not yet ship NDS support upstream.
+
+What this fork adds (kept in a minimal patch set for easy rebasing):
+
+- **`libretro-melonds`** (`packages/libretro-melonds/`):
+  - Compiled for **ARM64 (`cortex-a53`)** with **`ARMJIT_A64`**, NEON and threads.
+  - Patched with **`need_fullpath = true`** to avoid double-buffering 512 MiB
+    ROMs in RAM on 1 GiB devices (no OOM freezes on large ROM hacks).
+  - Native **OpenGL ES 3.0** 3D renderer patch (`0001-gles3-renderer.patch`)
+    for Mali-G31 Panfrost under Wayland/EGL.
+- **Standalone DraStic fallback** (`packages/romakase-ui/app/configgen.cpp`):
+  automatically launches `/userdata/system/drastic/drastic` when installed, for
+  full-speed 60 FPS gameplay on H700, otherwise falls back to `libretro-melonds`.
+- **Launcher, defaults & theme**:
+  - `nds` system entry (`.nds`, `.dsi`, `.ids`, `.zip`, `.7z`) in
+    `packages/romakase-ui/app/config.cpp`.
+  - Tuned H700 defaults in `config/defaults.yml` (`Top Only`, `R2` screen swap,
+    joystick touch mode, `audio_latency: 128`, `fast_forward_rate: 3`).
+  - Custom pixel-art scene (`nds.webp`) and monochrome logo (`nds.png`) in
+    `packages/romakase-theme/`.
+
+### Updating with upstream Romakase
+
+To rebase this fork onto a new upstream release (e.g. `v0.10.0` or latest tag):
+
+```bash
+./scripts/sync-upstream.sh            # rebases onto the latest vX.Y.Z tag
+./scripts/sync-upstream.sh v0.10.0    # or a specific tag / ref
+```
+
+The script fetches upstream tags, saves a backup branch, and rebases the NDS
+commits cleanly. If a `PKGBUILD` `pkgrel` conflict occurs, keep `pkgrel`
+strictly higher than upstream, rebuild the H700 packages, install them with
+`pacman -U`, and run `sudo romakase-save-overlay` on the handheld so the NDS
+setup persists across reboots.
+
 ## Screenshots
 
 Both images are captures from `romakase-ui`.
