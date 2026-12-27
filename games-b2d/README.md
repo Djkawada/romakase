@@ -24,7 +24,7 @@ These games are for RomakaseOS. They use [b2d](https://github.com/bjarneo/b2d), 
 | `SLUG/data/` | What goes in the program: `art.png`, `art.txt`, `font.ttf`, sounds and music. |
 | `SLUG/sounds.txt` | Where each sound comes from. `tools/sound.sh` writes it. |
 | `shared/src/rk.blood` | The kit for all games: screen size, picture parts, text, players, menus, pause. |
-| `tools/` | `build.sh`, `atlas.py`, `sound.sh` and `pack.py`. Each one explains itself at its top. |
+| `tools/` | `build.sh`, `atlas.py`, `sound.sh`, `pack.py` and `device.py`. Each one explains itself at its top. |
 
 ## Commands
 
@@ -36,6 +36,9 @@ SIZE=640x480 tools/build.sh sumo shot 60 /tmp/b.png
 SCENE=arena1 tools/build.sh sumo sheet 720 /tmp/c.jpg   # 12 pictures of 12 seconds
 tools/sound.sh sumo hit1 sfx 37-hitspunches/... # from the library in ~/.cache/romakase-b2d/sounds
 tools/build.sh sumo pack sumo.b2d
+tools/build.sh sumo pack sumo-arm.b2d arm64            # for the handheld
+tools/device.py install romakase@192.168.1.20 sumo      # on the handheld, with an entry in the launcher
+tools/device.py measure romakase@192.168.1.20 sumo      # frame times on its screen
 ```
 
 The compiler is in `~/.cache/romakase-b2d/blood`, and the Python tools are in `~/.cache/romakase-b2d/venv`.

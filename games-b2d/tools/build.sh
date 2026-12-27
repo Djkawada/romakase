@@ -8,6 +8,10 @@
 #   tools/build.sh SLUG shot N OUT.png      build it, then save frame N without a window
 #   tools/build.sh SLUG sheet N OUT.jpg     build it, then save one sheet with 12 pictures of N frames
 #   tools/build.sh SLUG pack OUT.b2d        build for all PCs, and put data/ in the program
+#   tools/build.sh SLUG pack OUT.b2d arm64  the same for the Anbernic H700 handhelds, on a PC
+#
+# The ARM build needs clang, bubblewrap and the folder B2D_ARM with `arm-cc` and `sys`, the headers and
+# libraries of the ARM system. The guide of b2d explains both: docs/sharing.md, "Handhelds and other ARM computers".
 #
 # SCENE=name goes to the game, which can start there for a test. SIZE=640x480 is the screen of the handheld.
 # Each game builds in its own folder, so builds of different games can run at the same time.
@@ -19,25 +23,30 @@ export PATH="$CACHE/blood:$PATH"
 slug="${1:?Usage: tools/build.sh SLUG [run|art|shot|sheet|pack]}"
 what="${2:-build}"
 game="$HERE/$slug"
+arm="${B2D_ARM:-$HOME/.cache/arm-build}"
+target="${4:-x86_64}"
+[[ $target == x86_64 || $target == arm64 ]] || { echo "unknown processor: $target" >&2; exit 1; }
 work="$HERE/../work/b2d/$slug"
+[[ $target == arm64 ]] && work="$HERE/../work/b2d-arm/$slug"
 [[ -f "$game/src/main.blood" || $what == art ]] || { echo "no such game: $slug" >&2; exit 1; }
 
 if [[ $what == art ]]; then
   exec "$CACHE/venv/bin/python" "$HERE/tools/atlas.py" "$game"
 fi
 
+if [[ $what == pack ]]; then out="$(realpath -m "${3:?name the file}")"; fi
 mkdir -p "$work/rk"
 rsync -a --delete "$game/src" "$work/"
 rsync -a --delete "$HERE/shared/src" "$work/rk/"
 ln -sfn "$game/data" "$work/data"
-put() { cmp -s - "$1" <<<"$2" || printf '%s\n' "$2" >"$1"; }
+put() { cmp -s - "$1" <<<"$2" || { printf '%s\n' "$2" >"$1"; rm -f "$work/package.lock"; }; }
 put "$work/workspace.blood" 'Workspace { members: [".", "rk"] }'
 put "$work/rk/package.blood" 'Package {
     name: "rk"
     src: "src"
     caps: [.Env]
     deps: [
-        Dep { name: "b2d", source: .Git { url: "https://github.com/bjarneo/b2d.git", tag: "v0.8.0" }, caps: [], allow_ffi: true }
+        Dep { name: "b2d", source: .Git { url: "https://github.com/bjarneo/b2d.git", tag: "v0.9.0" }, caps: [], allow_ffi: true }
     ]
 }'
 put "$work/package.blood" "Package {
@@ -46,15 +55,21 @@ put "$work/package.blood" "Package {
     entry: \"game.main\"
     caps: [.Env]
     deps: [
-        Dep { name: \"b2d\", source: .Git { url: \"https://github.com/bjarneo/b2d.git\", tag: \"v0.8.0\" }, caps: [], allow_ffi: true }
+        Dep { name: \"b2d\", source: .Git { url: \"https://github.com/bjarneo/b2d.git\", tag: \"v0.9.0\" }, caps: [], allow_ffi: true }
         Dep { name: \"rk\", allow_ffi: true, caps: [.Env] }
     ]
 }"
 cd "$work"
 [[ -f package.lock ]] || blood pkg lock >/dev/null
-if [[ $what == pack ]]; then
+if [[ $what == pack && $target == arm64 ]]; then
+  # The compiler reads the headers at /usr/include, so the build sees the ones of the ARM system there.
+  bwrap --dev-bind / / --bind "$arm/sys/usr/include" /usr/include --chdir "$PWD" \
+    --setenv BLOOD_CC "$arm/arm-cc" --setenv BLOOD_CPU cortex-a53 \
+    blood build game.main --target linux-arm64 --release -o "$work/game-pack"
+  exec "$HERE/tools/pack.py" "$work/game-pack" "$game/data" "$out"
+elif [[ $what == pack ]]; then
   BLOOD_CPU=generic blood build game.main --release -o "$work/game-pack"
-  exec "$HERE/tools/pack.py" "$work/game-pack" "$game/data" "${3:?name the file}"
+  exec "$HERE/tools/pack.py" "$work/game-pack" "$game/data" "$out"
 fi
 blood build game.main --release -o "$work/game"
 cd "$game/data"

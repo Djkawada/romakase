@@ -7,7 +7,7 @@ b2d can do this itself with B2D_PACK, but then each name starts with the name of
 the folder. The games here load `font.ttf`, not `data/font.ttf`. This tool also
 does not start the program, so it can pack a program for another processor.
 
-The format is the one of native/files.c in b2d v0.8.0: the program, the files,
+The format is the one of native/files.c in b2d v0.9.0: the program, the files,
 a list with the place, the size and the name of each file, and an end mark.
 """
 import os
