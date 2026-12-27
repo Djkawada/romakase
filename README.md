@@ -31,7 +31,7 @@ you do not have to. You can still change every default in one text file.
 
 This fork adds **Nintendo DS (`nds`)** support on top of upstream
 [bjarneo/romakase](https://github.com/bjarneo/romakase) (rebased on
-**v0.9.0**), primarily for Anbernic H700 handhelds such as the **RG35XX Pro**,
+**v0.11.0**), primarily for Anbernic H700 handhelds such as the **RG35XX Pro**,
 which do not yet ship NDS support upstream.
 
 What this fork adds (kept in a minimal patch set for easy rebasing):
@@ -55,11 +55,11 @@ What this fork adds (kept in a minimal patch set for easy rebasing):
 
 ### Updating with upstream Romakase
 
-To rebase this fork onto a new upstream release (e.g. `v0.10.0` or latest tag):
+To rebase this fork onto a new upstream release (e.g. `v0.12.0` or latest tag):
 
 ```bash
 ./scripts/sync-upstream.sh            # rebases onto the latest vX.Y.Z tag
-./scripts/sync-upstream.sh v0.10.0    # or a specific tag / ref
+./scripts/sync-upstream.sh v0.12.0    # or a specific tag / ref
 ```
 
 The script fetches upstream tags, saves a backup branch, and rebases the NDS
