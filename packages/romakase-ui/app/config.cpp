@@ -202,6 +202,8 @@ const std::vector<SystemDef>& all_systems() {
          {".chd", ".cue", ".m3u", ".pbp", ".iso", ".bin", ".img"}},
         {"gba", "Game Boy Advance", "GBA", "gba", 0.50f, "mgba", "lcd", false,
          {".gba", ".agb", ".mb", ".bin", ".zip", ".7z"}},
+        {"nds", "Nintendo DS", "NDS", "nds", 0.50f, "melonds", "sharp", false,
+         {".nds", ".dsi", ".ids", ".zip", ".7z"}},
         {"nes", "Nintendo", "NES", "nes", 0.515f, "nestopia", "crt", false,
          {".nes", ".unf", ".unif", ".fds", ".zip", ".7z"}},
         {"gbc", "Game Boy Color", "GBC", "gbc", 0.50f, "mgba", "lcd", false,

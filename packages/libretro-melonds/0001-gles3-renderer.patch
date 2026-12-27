@@ -1,0 +1,1159 @@
+diff --git a/Makefile.common b/Makefile.common
+index fb49ba8..af4c4ae 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -94,7 +94,18 @@ SOURCES_CXX += $(MELON_DIR)/teakra/src/ahbm.cpp \
+                 $(MELON_DIR)/teakra/src/timer.cpp
+ INCFLAGS    += -I$(MELON_DIR)/teakra/include -I$(MELON_DIR)/teakra/src
+ 
+-ifeq ($(HAVE_OPENGL), 1)
++ifeq ($(HAVE_OPENGLES3), 1)
++SOURCES_C += $(CORE_DIR)/libretro-common/glsm/glsm.c \
++             $(CORE_DIR)/libretro-common/glsym/rglgen.c \
++             $(CORE_DIR)/libretro-common/glsym/glsym_es3.c
++
++SOURCES_CXX +=  $(MELON_DIR)/GPU_OpenGL.cpp \
++                $(MELON_DIR)/GPU3D_OpenGL.cpp \
++                $(MELON_DIR)/OpenGLSupport.cpp \
++                $(CORE_DIR)/opengl.cpp
++
++DEFINES += -DHAVE_OPENGLES -DHAVE_OPENGLES3 -DOGLRENDERER_ENABLED -DCORE
++else ifeq ($(HAVE_OPENGL), 1)
+ SOURCES_C += $(CORE_DIR)/libretro-common/glsm/glsm.c \
+              $(CORE_DIR)/libretro-common/glsym/rglgen.c \
+              $(CORE_DIR)/libretro-common/glsym/glsym_gl.c
+diff --git a/src/GPU3D_OpenGL.cpp b/src/GPU3D_OpenGL.cpp
+index ccac08a..a060b03 100644
+--- a/src/GPU3D_OpenGL.cpp
++++ b/src/GPU3D_OpenGL.cpp
+@@ -62,8 +62,10 @@ bool GLRenderer::BuildRenderShader(u32 flags, const char* vs, const char* fs)
+     glBindAttribLocation(prog, 1, "vColor");
+     glBindAttribLocation(prog, 2, "vTexcoord");
+     glBindAttribLocation(prog, 3, "vPolygonAttr");
++#ifndef HAVE_OPENGLES
+     glBindFragDataLocation(prog, 0, "oColor");
+     glBindFragDataLocation(prog, 1, "oAttr");
++#endif
+ 
+     if (!OpenGL::LinkShaderProgram(RenderShader[flags]))
+         return false;
+@@ -109,16 +111,23 @@ bool GLRenderer::Init()
+     glEnable(GL_DEPTH_TEST);
+     glEnable(GL_STENCIL_TEST);
+ 
++#ifdef HAVE_OPENGLES
++    glDepthRangef(0.0f, 1.0f);
++    glClearDepthf(1.0f);
++#else
+     glDepthRange(0, 1);
+     glClearDepth(1.0);
++#endif
+ 
+ 
+     if (!OpenGL::BuildShaderProgram(kClearVS, kClearFS, ClearShaderPlain, "ClearShader"))
+         return false;
+ 
+     glBindAttribLocation(ClearShaderPlain[2], 0, "vPosition");
++#ifndef HAVE_OPENGLES
+     glBindFragDataLocation(ClearShaderPlain[2], 0, "oColor");
+     glBindFragDataLocation(ClearShaderPlain[2], 1, "oAttr");
++#endif
+ 
+     if (!OpenGL::LinkShaderProgram(ClearShaderPlain))
+         return false;
+@@ -154,7 +163,9 @@ bool GLRenderer::Init()
+         return false;
+ 
+     glBindAttribLocation(FinalPassEdgeShader[2], 0, "vPosition");
++#ifndef HAVE_OPENGLES
+     glBindFragDataLocation(FinalPassEdgeShader[2], 0, "oColor");
++#endif
+ 
+     if (!OpenGL::LinkShaderProgram(FinalPassEdgeShader))
+         return false;
+@@ -170,7 +181,9 @@ bool GLRenderer::Init()
+     glUniform1i(uni_id, 1);
+ 
+     glBindAttribLocation(FinalPassFogShader[2], 0, "vPosition");
++#ifndef HAVE_OPENGLES
+     glBindFragDataLocation(FinalPassFogShader[2], 0, "oColor");
++#endif
+ 
+     if (!OpenGL::LinkShaderProgram(FinalPassFogShader))
+         return false;
+@@ -281,7 +294,11 @@ bool GLRenderer::Init()
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
++#ifdef HAVE_OPENGLES3
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, 1024, 48, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, NULL);
++#else
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB5_A1, 1024, 48, 0, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, NULL);
++#endif
+ 
+     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+ 
+@@ -332,28 +349,36 @@ void GLRenderer::SetRenderSettings(GPU::RenderSettings& settings)
+     glBindTexture(GL_TEXTURE_2D, FramebufferTex[4]);
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, ScreenW, ScreenH, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
+     glBindTexture(GL_TEXTURE_2D, FramebufferTex[5]);
++#ifdef HAVE_OPENGLES
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, ScreenW, ScreenH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++#else
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, ScreenW, ScreenH, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
++#endif
+ 
+     glBindTexture(GL_TEXTURE_2D, FramebufferTex[6]);
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, ScreenW, ScreenH, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
+     glBindTexture(GL_TEXTURE_2D, FramebufferTex[7]);
++#ifdef HAVE_OPENGLES
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, ScreenW, ScreenH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++#else
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, ScreenW, ScreenH, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
++#endif
+ 
+     glBindFramebuffer(GL_FRAMEBUFFER, FramebufferID[3]);
+-    glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, FramebufferTex[3], 0);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, FramebufferTex[3], 0);
+ 
+     GLenum fbassign[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+ 
+     glBindFramebuffer(GL_FRAMEBUFFER, FramebufferID[0]);
+-    glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, FramebufferTex[0], 0);
+-    glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, FramebufferTex[4], 0);
+-    glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, FramebufferTex[5], 0);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, FramebufferTex[0], 0);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, FramebufferTex[4], 0);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, FramebufferTex[5], 0);
+     glDrawBuffers(2, fbassign);
+ 
+     glBindFramebuffer(GL_FRAMEBUFFER, FramebufferID[1]);
+-    glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, FramebufferTex[1], 0);
+-    glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, FramebufferTex[6], 0);
+-    glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, FramebufferTex[7], 0);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, FramebufferTex[1], 0);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, FramebufferTex[6], 0);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, FramebufferTex[7], 0);
+     glDrawBuffers(2, fbassign);
+ 
+     glBindFramebuffer(GL_FRAMEBUFFER, FramebufferID[0]);
+@@ -1170,7 +1195,11 @@ void GLRenderer::RenderFrame()
+     ShaderConfig.uFogShift = RenderFogShift;
+ 
+     glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
++#ifdef HAVE_OPENGLES3
++    void* unibuf = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(ShaderConfig), GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
++#else
+     void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);
++#endif
+     if (unibuf) memcpy(unibuf, &ShaderConfig, sizeof(ShaderConfig));
+     glUnmapBuffer(GL_UNIFORM_BUFFER);
+ 
+@@ -1203,7 +1232,11 @@ void GLRenderer::RenderFrame()
+         else if (mask & (1<<5)) vram = GPU::VRAM_F;
+         else if (mask & (1<<6)) vram = GPU::VRAM_G;
+ 
++#ifdef HAVE_OPENGLES3
++        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*8, 1024, 8, GL_RED_INTEGER, GL_UNSIGNED_SHORT, vram);
++#else
+         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*8, 1024, 8, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, vram);
++#endif
+     }
+ 
+     glDisable(GL_SCISSOR_TEST);
+@@ -1295,11 +1328,20 @@ void GLRenderer::PrepareCaptureFrame()
+     glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferID[original_fb]);
+     glReadBuffer(GL_COLOR_ATTACHMENT0);
+     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FramebufferID[3]);
++#ifdef HAVE_OPENGLES
++    GLenum drawbuf = GL_COLOR_ATTACHMENT0;
++    glDrawBuffers(1, &drawbuf);
++#else
+     glDrawBuffer(GL_COLOR_ATTACHMENT0);
++#endif
+     glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, 256, 192, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+ 
+     glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferID[3]);
++#ifdef HAVE_OPENGLES
++    glReadPixels(0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++#else
+     glReadPixels(0, 0, 256, 192, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
++#endif
+ }
+ 
+ u32* GLRenderer::GetLine(int line)
+@@ -1308,8 +1350,23 @@ u32* GLRenderer::GetLine(int line)
+ 
+     if (line == 0)
+     {
++#ifdef HAVE_OPENGLES3
++        glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
++        u8* data = (u8*)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, 4*stride*192, GL_MAP_READ_BIT);
++        if (data)
++        {
++            u32* dst = &Framebuffer[stride*0];
++            const u32* src = (const u32*)data;
++            for (int i = 0; i < stride*192; i++)
++            {
++                u32 p = src[i];
++                dst[i] = (p & 0xFF00FF00u) | ((p & 0x00FF0000u) >> 16) | ((p & 0x000000FFu) << 16);
++            }
++        }
++#else
+         u8* data = (u8*)glMapBuffer(GL_PIXEL_PACK_BUFFER, GL_READ_ONLY);
+         if (data) memcpy(&Framebuffer[stride*0], data, 4*stride*192);
++#endif
+         glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+     }
+ 
+diff --git a/src/GPU3D_OpenGL_shaders.h b/src/GPU3D_OpenGL_shaders.h
+index db15df3..5fb3855 100644
+--- a/src/GPU3D_OpenGL_shaders.h
++++ b/src/GPU3D_OpenGL_shaders.h
+@@ -19,7 +19,15 @@
+ #ifndef GPU3D_OPENGL_SHADERS_H
+ #define GPU3D_OPENGL_SHADERS_H
+ 
++#ifdef HAVE_OPENGLES3
++#define kShaderHeader "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp usampler2D;\n"
++#define kFragOut0 "layout(location = 0) out vec4 oColor;\n"
++#define kFragOut1 "layout(location = 1) out vec4 oAttr;\n"
++#else
+ #define kShaderHeader "#version 140"
++#define kFragOut0 "out vec4 oColor;\n"
++#define kFragOut1 "out vec4 oAttr;\n"
++#endif
+ 
+ 
+ const char* kClearVS = kShaderHeader R"(
+@@ -40,17 +48,15 @@ const char* kClearFS = kShaderHeader R"(
+ uniform uvec4 uColor;
+ uniform uint uOpaquePolyID;
+ uniform uint uFogFlag;
+-
+-out vec4 oColor;
+-out vec4 oAttr;
++)" kFragOut0 kFragOut1 R"(
+ 
+ void main()
+ {
+     oColor = vec4(uColor).bgra / 31.0;
+     oAttr.r = float(uOpaquePolyID) / 63.0;
+-    oAttr.g = 0;
++    oAttr.g = 0.0;
+     oAttr.b = float(uFogFlag);
+-    oAttr.a = 1;
++    oAttr.a = 1.0;
+ }
+ )";
+ 
+@@ -84,7 +90,7 @@ layout(std140) uniform uConfig
+     int uFogShift;
+ };
+ 
+-out vec4 oColor;
++)" kFragOut0 R"(
+ 
+ // make up for crapo zbuffer precision
+ bool isless(float a, float b)
+@@ -117,7 +123,7 @@ void main()
+ 
+     int polyid = int(attr.r * 63.0);
+ 
+-    if (attr.g != 0)
++    if (attr.g != 0.0)
+     {
+         vec4 depthU = texelFetch(DepthBuffer, coord + ivec2(0,-scale), 0);
+         vec4 attrU = texelFetch(AttrBuffer, coord + ivec2(0,-scale), 0);
+@@ -141,7 +147,7 @@ void main()
+             if ((uDispCnt & (1<<4)) != 0)
+                 ret.a = 0.5;
+             else
+-                ret.a = 1;
++                ret.a = 1.0;
+         }
+     }
+ 
+@@ -166,7 +172,7 @@ layout(std140) uniform uConfig
+     int uFogShift;
+ };
+ 
+-out vec4 oColor;
++)" kFragOut0 R"(
+ 
+ vec4 CalculateFog(float depth)
+ {
+@@ -207,7 +213,7 @@ void main()
+     vec4 depth = texelFetch(DepthBuffer, coord, 0);
+     vec4 attr = texelFetch(AttrBuffer, coord, 0);
+ 
+-    if (attr.b != 0) ret = CalculateFog(depth.r);
++    if (attr.b != 0.0) ret = CalculateFog(depth.r);
+ 
+     oColor = ret;
+ }
+@@ -239,11 +245,31 @@ smooth out vec2 fTexcoord;
+ flat out ivec3 fPolygonAttr;
+ )";
+ 
+-const char* kRenderFSCommon = R"(
++#ifdef HAVE_OPENGLES3
++#define kTexPalDecl R"(
++uniform usampler2D TexMem;
++uniform usampler2D TexPalMem;
+ 
++vec4 FetchPalColor(ivec2 coord)
++{
++    uint c = texelFetch(TexPalMem, coord, 0).r;
++    return vec4(float(c & 0x1Fu), float((c >> 5u) & 0x1Fu), float((c >> 10u) & 0x1Fu), 31.0) / 31.0;
++}
++)"
++#else
++#define kTexPalDecl R"(
+ uniform usampler2D TexMem;
+ uniform sampler2D TexPalMem;
+ 
++vec4 FetchPalColor(ivec2 coord)
++{
++    return texelFetch(TexPalMem, coord, 0);
++}
++)"
++#endif
++
++const char* kRenderFSCommon = kTexPalDecl R"(
++
+ layout(std140) uniform uConfig
+ {
+     vec2 uScreenSize;
+@@ -259,9 +285,7 @@ layout(std140) uniform uConfig
+ smooth in vec4 fColor;
+ smooth in vec2 fTexcoord;
+ flat in ivec3 fPolygonAttr;
+-
+-out vec4 oColor;
+-out vec4 oAttr;
++)" kFragOut0 kFragOut1 R"(
+ 
+ int TexcoordWrap(int c, int maxc, int mode)
+ {
+@@ -289,7 +313,7 @@ vec4 TextureFetch_A3I5(ivec2 addr, ivec4 st, int wrapmode)
+     pixel.r &= 0x1F;
+ 
+     addr.y = (addr.y << 3) + pixel.r;
+-    vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++    vec4 color = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+ 
+     return vec4(color.rgb, float(pixel.a)/31.0);
+ }
+@@ -305,9 +329,9 @@ vec4 TextureFetch_I2(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+     pixel.r &= 0x03;
+ 
+     addr.y = (addr.y << 2) + pixel.r;
+-    vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++    vec4 color = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+ 
+-    return vec4(color.rgb, (pixel.r>0)?1:alpha0);
++    return vec4(color.rgb, (pixel.r>0)?1.0:alpha0);
+ }
+ 
+ vec4 TextureFetch_I4(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+@@ -321,9 +345,9 @@ vec4 TextureFetch_I4(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+     else                 pixel.r &= 0x0F;
+ 
+     addr.y = (addr.y << 3) + pixel.r;
+-    vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++    vec4 color = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+ 
+-    return vec4(color.rgb, (pixel.r>0)?1:alpha0);
++    return vec4(color.rgb, (pixel.r>0)?1.0:alpha0);
+ }
+ 
+ vec4 TextureFetch_I8(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+@@ -335,9 +359,9 @@ vec4 TextureFetch_I8(ivec2 addr, ivec4 st, int wrapmode, float alpha0)
+     ivec4 pixel = ivec4(texelFetch(TexMem, ivec2(addr.x&0x3FF, addr.x>>10), 0));
+ 
+     addr.y = (addr.y << 3) + pixel.r;
+-    vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++    vec4 color = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+ 
+-    return vec4(color.rgb, (pixel.r>0)?1:alpha0);
++    return vec4(color.rgb, (pixel.r>0)?1.0:alpha0);
+ }
+ 
+ vec4 TextureFetch_Compressed(ivec2 addr, ivec4 st, int wrapmode)
+@@ -364,35 +388,35 @@ vec4 TextureFetch_Compressed(ivec2 addr, ivec4 st, int wrapmode)
+ 
+     if (val == 0)
+     {
+-        vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++        vec4 color = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+         return vec4(color.rgb, 1.0);
+     }
+     else if (val == 1)
+     {
+         addr.y++;
+-        vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++        vec4 color = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+         return vec4(color.rgb, 1.0);
+     }
+     else if (val == 2)
+     {
+         if (palinfo == 1)
+         {
+-            vec4 color0 = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++            vec4 color0 = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+             addr.y++;
+-            vec4 color1 = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++            vec4 color1 = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+             return vec4((color0.rgb + color1.rgb) / 2.0, 1.0);
+         }
+         else if (palinfo == 3)
+         {
+-            vec4 color0 = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++            vec4 color0 = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+             addr.y++;
+-            vec4 color1 = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++            vec4 color1 = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+             return vec4((color0.rgb*5.0 + color1.rgb*3.0) / 8.0, 1.0);
+         }
+         else
+         {
+             addr.y += 2;
+-            vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++            vec4 color = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+             return vec4(color.rgb, 1.0);
+         }
+     }
+@@ -401,14 +425,14 @@ vec4 TextureFetch_Compressed(ivec2 addr, ivec4 st, int wrapmode)
+         if (palinfo == 2)
+         {
+             addr.y += 3;
+-            vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++            vec4 color = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+             return vec4(color.rgb, 1.0);
+         }
+         else if (palinfo == 3)
+         {
+-            vec4 color0 = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++            vec4 color0 = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+             addr.y++;
+-            vec4 color1 = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++            vec4 color1 = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+             return vec4((color0.rgb*3.0 + color1.rgb*5.0) / 8.0, 1.0);
+         }
+         else
+@@ -430,7 +454,7 @@ vec4 TextureFetch_A5I3(ivec2 addr, ivec4 st, int wrapmode)
+     pixel.r &= 0x07;
+ 
+     addr.y = (addr.y << 3) + pixel.r;
+-    vec4 color = texelFetch(TexPalMem, ivec2(addr.y&0x3FF, addr.y>>10), 0);
++    vec4 color = FetchPalColor(ivec2(addr.y&0x3FF, addr.y>>10));
+ 
+     return vec4(color.rgb, float(pixel.a)/31.0);
+ }
+@@ -601,7 +625,7 @@ vec4 FinalColor()
+         if ((uDispCnt & (1<<1)) == 0)
+         {
+             // toon
+-            vec3 tooncolor = uToonColors[int(vcol.r * 31)].rgb;
++            vec3 tooncolor = uToonColors[int(vcol.r * 31.0)].rgb;
+             vcol.rgb = tooncolor;
+         }
+         else
+@@ -638,7 +662,7 @@ vec4 FinalColor()
+     {
+         if ((uDispCnt & (1<<1)) != 0)
+         {
+-            vec3 tooncolor = uToonColors[int(vcol.r * 31)].rgb;
++            vec3 tooncolor = uToonColors[int(vcol.r * 31.0)].rgb;
+             col.rgb = min(col.rgb + tooncolor, 1.0);
+         }
+     }
+@@ -657,8 +681,8 @@ void main()
+ 
+     vec4 fpos;
+     fpos.xy = (((vec2(vPosition.xy) ) * 2.0) / uScreenSize) - 1.0;
+-    fpos.z = (float(vPosition.z << zshift) / 8388608.0) - 1.0;
+-    fpos.w = float(vPosition.w) / 65536.0f;
++    fpos.z = (float(vPosition.z << uint(zshift)) / 8388608.0) - 1.0;
++    fpos.w = float(vPosition.w) / 65536.0;
+     fpos.xyz *= fpos.w;
+ 
+     fColor = vec4(vColor) / vec4(255.0,255.0,255.0,31.0);
+@@ -669,6 +693,29 @@ void main()
+ }
+ )";
+ 
++#ifdef HAVE_OPENGLES3
++const char* kRenderVS_W = R"(
++
++void main()
++{
++    int attr = vPolygonAttr.x;
++    int zshift = (attr >> 16) & 0x1F;
++
++    vec4 fpos;
++    fpos.xy = (((vec2(vPosition.xy) ) * 2.0) / uScreenSize) - 1.0;
++    float znorm = float(vPosition.z << uint(zshift)) / 16777216.0;
++    fpos.z = (znorm * 2.0) - 1.0;
++    fpos.w = float(vPosition.w) / 65536.0;
++    fpos.xyz *= fpos.w;
++
++    fColor = vec4(vColor) / vec4(255.0,255.0,255.0,31.0);
++    fTexcoord = vec2(vTexcoord) / 16.0;
++    fPolygonAttr = vPolygonAttr;
++
++    gl_Position = fpos;
++}
++)";
++#else
+ const char* kRenderVS_W = R"(
+ 
+ smooth out float fZ;
+@@ -680,8 +727,8 @@ void main()
+ 
+     vec4 fpos;
+     fpos.xy = (((vec2(vPosition.xy) ) * 2.0) / uScreenSize) - 1.0;
+-    fZ = float(vPosition.z << zshift) / 16777216.0;
+-    fpos.w = float(vPosition.w) / 65536.0f;
++    fZ = float(vPosition.z << uint(zshift)) / 16777216.0;
++    fpos.w = float(vPosition.w) / 65536.0;
+     fpos.xy *= fpos.w;
+ 
+     fColor = vec4(vColor) / vec4(255.0,255.0,255.0,31.0);
+@@ -691,6 +738,7 @@ void main()
+     gl_Position = fpos;
+ }
+ )";
++#endif
+ 
+ 
+ const char* kRenderFS_ZO = R"(
+@@ -698,16 +746,19 @@ const char* kRenderFS_ZO = R"(
+ void main()
+ {
+     vec4 col = FinalColor();
+-    if (col.a < 30.5/31) discard;
++    if (col.a < 30.5/31.0) discard;
+ 
+     oColor = col;
+     oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
+-    oAttr.g = 0;
++    oAttr.g = 0.0;
+     oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
+-    oAttr.a = 1;
++    oAttr.a = 1.0;
+ }
+ )";
+ 
++#ifdef HAVE_OPENGLES3
++const char* kRenderFS_WO = kRenderFS_ZO;
++#else
+ const char* kRenderFS_WO = R"(
+ 
+ smooth in float fZ;
+@@ -715,29 +766,33 @@ smooth in float fZ;
+ void main()
+ {
+     vec4 col = FinalColor();
+-    if (col.a < 30.5/31) discard;
++    if (col.a < 30.5/31.0) discard;
+ 
+     oColor = col;
+     oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
+-    oAttr.g = 0;
++    oAttr.g = 0.0;
+     oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
+-    oAttr.a = 1;
++    oAttr.a = 1.0;
+     gl_FragDepth = fZ;
+ }
+ )";
++#endif
+ 
+ const char* kRenderFS_ZE = R"(
+ 
+ void main()
+ {
+     vec4 col = FinalColor();
+-    if (col.a < 30.5/31) discard;
++    if (col.a < 30.5/31.0) discard;
+ 
+-    oAttr.g = 1;
+-    oAttr.a = 1;
++    oAttr.g = 1.0;
++    oAttr.a = 1.0;
+ }
+ )";
+ 
++#ifdef HAVE_OPENGLES3
++const char* kRenderFS_WE = kRenderFS_ZE;
++#else
+ const char* kRenderFS_WE = R"(
+ 
+ smooth in float fZ;
+@@ -745,28 +800,32 @@ smooth in float fZ;
+ void main()
+ {
+     vec4 col = FinalColor();
+-    if (col.a < 30.5/31) discard;
++    if (col.a < 30.5/31.0) discard;
+ 
+-    oAttr.g = 1;
+-    oAttr.a = 1;
++    oAttr.g = 1.0;
++    oAttr.a = 1.0;
+     gl_FragDepth = fZ;
+ }
+ )";
++#endif
+ 
+ const char* kRenderFS_ZT = R"(
+ 
+ void main()
+ {
+     vec4 col = FinalColor();
+-    if (col.a < 0.5/31) discard;
+-    if (col.a >= 30.5/31) discard;
++    if (col.a < 0.5/31.0) discard;
++    if (col.a >= 30.5/31.0) discard;
+ 
+     oColor = col;
+-    oAttr.b = 0;
+-    oAttr.a = 1;
++    oAttr.b = 0.0;
++    oAttr.a = 1.0;
+ }
+ )";
+ 
++#ifdef HAVE_OPENGLES3
++const char* kRenderFS_WT = kRenderFS_ZT;
++#else
+ const char* kRenderFS_WT = R"(
+ 
+ smooth in float fZ;
+@@ -774,15 +833,16 @@ smooth in float fZ;
+ void main()
+ {
+     vec4 col = FinalColor();
+-    if (col.a < 0.5/31) discard;
+-    if (col.a >= 30.5/31) discard;
++    if (col.a < 0.5/31.0) discard;
++    if (col.a >= 30.5/31.0) discard;
+ 
+     oColor = col;
+-    oAttr.b = 0;
+-    oAttr.a = 1;
++    oAttr.b = 0.0;
++    oAttr.a = 1.0;
+     gl_FragDepth = fZ;
+ }
+ )";
++#endif
+ 
+ const char* kRenderFS_ZSM = R"(
+ 
+@@ -792,6 +852,9 @@ void main()
+ }
+ )";
+ 
++#ifdef HAVE_OPENGLES3
++const char* kRenderFS_WSM = kRenderFS_ZSM;
++#else
+ const char* kRenderFS_WSM = R"(
+ 
+ smooth in float fZ;
+@@ -802,5 +865,6 @@ void main()
+     gl_FragDepth = fZ;
+ }
+ )";
++#endif
+ 
+ #endif // GPU3D_OPENGL_SHADERS_H
+diff --git a/src/GPU_OpenGL.cpp b/src/GPU_OpenGL.cpp
+index 350012f..9995cf6 100644
+--- a/src/GPU_OpenGL.cpp
++++ b/src/GPU_OpenGL.cpp
+@@ -45,7 +45,9 @@ bool GLCompositor::Init()
+ 
+         glBindAttribLocation(CompShader[i][2], 0, "vPosition");
+         glBindAttribLocation(CompShader[i][2], 1, "vTexcoord");
++#ifndef HAVE_OPENGLES
+         glBindFragDataLocation(CompShader[i][2], 0, "oColor");
++#endif
+ 
+         if (!OpenGL::LinkShaderProgram(CompShader[i]))
+             return false;
+@@ -160,7 +162,7 @@ void GLCompositor::SetRenderSettings(RenderSettings& settings)
+ 
+         GLenum fbassign[] = {GL_COLOR_ATTACHMENT0};
+         glBindFramebuffer(GL_FRAMEBUFFER, CompScreenOutputFB[i]);
+-        glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, CompScreenOutputTex[i], 0);
++        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, CompScreenOutputTex[i], 0);
+         glDrawBuffers(1, fbassign);
+     }
+ 
+diff --git a/src/GPU_OpenGL_shaders.h b/src/GPU_OpenGL_shaders.h
+index ba3b4bd..6081090 100644
+--- a/src/GPU_OpenGL_shaders.h
++++ b/src/GPU_OpenGL_shaders.h
+@@ -19,7 +19,17 @@
+ #ifndef GPU_OPENGL_SHADERS_H
+ #define GPU_OPENGL_SHADERS_H
+ 
+-const char* kCompositorVS = R"(#version 140
++#ifdef HAVE_OPENGLES3
++#define kCompVSHeader "#version 300 es\nprecision highp float;\nprecision highp int;\n"
++#define kCompFSHeader "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp usampler2D;\n"
++#define kCompFragOut0 "layout(location = 0) out vec4 oColor;\n"
++#else
++#define kCompVSHeader "#version 140\n"
++#define kCompFSHeader "#version 140\n"
++#define kCompFragOut0 "out vec4 oColor;\n"
++#endif
++
++const char* kCompositorVS = kCompVSHeader R"(
+ 
+ in vec2 vPosition;
+ in vec2 vTexcoord;
+@@ -38,7 +48,7 @@ void main()
+ }
+ )";
+ 
+-const char* kCompositorFS_Nearest = R"(#version 140
++const char* kCompositorFS_Nearest = kCompFSHeader R"(
+ 
+ uniform uint u3DScale;
+ uniform int u3DXPos;
+@@ -47,8 +57,7 @@ uniform usampler2D ScreenTex;
+ uniform sampler2D _3DTex;
+ 
+ smooth in vec2 fTexcoord;
+-
+-out vec4 oColor;
++)" kCompFragOut0 R"(
+ 
+ void main()
+ {
+@@ -73,9 +82,9 @@ void main()
+             // 3D on top, blending
+ 
+             float xpos = fTexcoord.x + _3dxpos;
+-            float ypos = mod(fTexcoord.y, 192);
+-            ivec4 _3dpix = ivec4(texelFetch(_3DTex, ivec2(vec2(xpos, ypos)*u3DScale), 0).bgra
+-                         * vec4(63,63,63,31));
++            float ypos = mod(fTexcoord.y, 192.0);
++            ivec4 _3dpix = ivec4(texelFetch(_3DTex, ivec2(vec2(xpos, ypos)*float(u3DScale)), 0).bgra
++                         * vec4(63.0,63.0,63.0,31.0));
+ 
+             if (_3dpix.a > 0)
+             {
+@@ -94,9 +103,9 @@ void main()
+             // 3D on bottom, blending
+ 
+             float xpos = fTexcoord.x + _3dxpos;
+-            float ypos = mod(fTexcoord.y, 192);
+-            ivec4 _3dpix = ivec4(texelFetch(_3DTex, ivec2(vec2(xpos, ypos)*u3DScale), 0).bgra
+-                         * vec4(63,63,63,31));
++            float ypos = mod(fTexcoord.y, 192.0);
++            ivec4 _3dpix = ivec4(texelFetch(_3DTex, ivec2(vec2(xpos, ypos)*float(u3DScale)), 0).bgra
++                         * vec4(63.0,63.0,63.0,31.0));
+ 
+             if (_3dpix.a > 0)
+             {
+@@ -114,9 +123,9 @@ void main()
+             // 3D on top, normal/fade
+ 
+             float xpos = fTexcoord.x + _3dxpos;
+-            float ypos = mod(fTexcoord.y, 192);
+-            ivec4 _3dpix = ivec4(texelFetch(_3DTex, ivec2(vec2(xpos, ypos)*u3DScale), 0).bgra
+-                         * vec4(63,63,63,31));
++            float ypos = mod(fTexcoord.y, 192.0);
++            ivec4 _3dpix = ivec4(texelFetch(_3DTex, ivec2(vec2(xpos, ypos)*float(u3DScale)), 0).bgra
++                         * vec4(63.0,63.0,63.0,31.0));
+ 
+             if (_3dpix.a > 0)
+             {
+diff --git a/src/libretro/libretro-common/glsm/glsm.c b/src/libretro/libretro-common/glsm/glsm.c
+index a70aaf4..c98ac9d 100644
+--- a/src/libretro/libretro-common/glsm/glsm.c
++++ b/src/libretro/libretro-common/glsm/glsm.c
+@@ -134,8 +134,13 @@ struct gl_cached_state
+    struct
+    {
+       bool used;
++#ifdef HAVE_OPENGLES
++      GLclampf zNear;
++      GLclampf zFar;
++#else
+       GLclampd zNear;
+       GLclampd zFar;
++#endif
+    } depthrange;
+ 
+    struct
+@@ -440,7 +445,11 @@ void rglPixelStorei(GLenum pname, GLint param)
+  * Core in:
+  * OpenGLES  : 2.0
+  */
++#ifdef HAVE_OPENGLES
++void rglDepthRange(GLclampf zNear, GLclampf zFar)
++#else
+ void rglDepthRange(GLclampd zNear, GLclampd zFar)
++#endif
+ {
+ #ifdef GLSM_DEBUG
+    log_cb(RETRO_LOG_INFO, "glDepthRange.\n");
+@@ -518,10 +527,18 @@ void rglColorMaski(GLint buf, GLboolean red, GLboolean green,
+ #ifdef GLSM_DEBUG
+    log_cb(RETRO_LOG_INFO, "glColorMaski.\n");
+ #endif
+-#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES) && defined(HAVE_OPENGLES_3_2)
++#if defined(HAVE_OPENGL) || (defined(HAVE_OPENGLES) && defined(HAVE_OPENGLES_3_2))
+    glsm_ctl(GLSM_CTL_IMM_VBO_DRAW, NULL);
+    glColorMaski(buf, red, green, blue, alpha);
+    // TODO: Does the state of this need to be tracked?
++#elif defined(HAVE_OPENGLES) && defined(HAVE_OPENGLES3)
++   glsm_ctl(GLSM_CTL_IMM_VBO_DRAW, NULL);
++   if (__rglgen_glColorMaskiEXT)
++      __rglgen_glColorMaskiEXT(buf, red, green, blue, alpha);
++   else if (__rglgen_glColorMaskiOES)
++      __rglgen_glColorMaskiOES(buf, red, green, blue, alpha);
++   else if (buf == 0)
++      glColorMask(red, green, blue, alpha);
+ #endif
+ }
+ 
+@@ -1045,7 +1062,7 @@ void rglBindFragDataLocation(GLuint program, GLuint colorNumber,
+ #ifdef GLSM_DEBUG
+    log_cb(RETRO_LOG_INFO, "glBindFragDataLocation.\n");
+ #endif
+-#if !defined(HAVE_OPENGLES2)
++#if !defined(HAVE_OPENGLES)
+    glBindFragDataLocation(program, colorNumber, name);
+ #endif
+ }
+@@ -2629,8 +2646,10 @@ void rglDrawBuffer(GLenum buf)
+ #ifdef GLSM_DEBUG
+    log_cb(RETRO_LOG_INFO, "glDrawBuffer.\n");
+ #endif
+-#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
++#if defined(HAVE_OPENGL)
+    glDrawBuffer(buf);
++#elif defined(HAVE_OPENGLES3)
++   glDrawBuffers(1, &buf);
+ #endif
+ }
+ 
+diff --git a/src/libretro/libretro-common/include/glsm/glsmsym.h b/src/libretro/libretro-common/include/glsm/glsmsym.h
+index aedf68e..2fe25bb 100644
+--- a/src/libretro/libretro-common/include/glsm/glsmsym.h
++++ b/src/libretro/libretro-common/include/glsm/glsmsym.h
+@@ -347,7 +347,11 @@ void rglStencilFunc(GLenum func, GLint ref, GLuint mask);
+ void rglCullFace(GLenum mode);
+ void rglStencilOp(GLenum sfail, GLenum dpfail, GLenum dppass);
+ void rglFrontFace(GLenum mode);
++#ifdef HAVE_OPENGLES
++void rglDepthRange(GLclampf zNear, GLclampf zFar);
++#else
+ void rglDepthRange(GLclampd zNear, GLclampd zFar);
++#endif
+ void rglClearDepth(GLdouble depth);
+ void rglPolygonOffset(GLfloat factor, GLfloat units);
+ void rglDrawArrays(GLenum mode, GLint first, GLsizei count);
+diff --git a/src/libretro/libretro.cpp b/src/libretro/libretro.cpp
+index 2d90603..4e145e6 100644
+--- a/src/libretro/libretro.cpp
++++ b/src/libretro/libretro.cpp
+@@ -58,7 +58,7 @@ bool swap_screen_toggled = false;
+ const int SLOT_1_2_BOOT = 1;
+ 
+ static bool libretro_supports_option_categories = false;
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+ static bool opengl_options = true;
+ #endif
+ static bool hybrid_options = true;
+@@ -141,7 +141,7 @@ static bool update_option_visibility(void)
+    struct retro_variable var;
+    bool updated = false;
+ 
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+    // Show/hide OpenGL core options
+    bool opengl_options_prev = opengl_options;
+ 
+@@ -182,7 +182,7 @@ static bool update_option_visibility(void)
+       option_display.key = "melonds_hybrid_small_screen";
+       environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &option_display);
+ 
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+       option_display.key = "melonds_hybrid_ratio";
+       environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &option_display);
+ #endif
+@@ -339,7 +339,7 @@ static void check_variables(bool init)
+ {
+    struct retro_variable var = {0};
+ 
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+    bool gl_update = false;
+ #endif
+ 
+@@ -389,7 +389,7 @@ static void check_variables(bool init)
+         screen_layout_data.screen_gap_unscaled = std::stoi(var.value);
+    }
+ 
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+    var.key = "melonds_hybrid_ratio";
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value != NULL)
+    {
+@@ -410,7 +410,7 @@ static void check_variables(bool init)
+       else
+          screen_layout_data.hybrid_small_screen  = SmallScreenLayout::SmallScreenDuplicate;
+ 
+-   #ifdef HAVE_OPENGL
++   #if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+       if(old_hybrid_screen_value != screen_layout_data.hybrid_small_screen) {
+          gl_update = true;
+       }
+@@ -456,7 +456,7 @@ static void check_variables(bool init)
+          new_touch_mode = TouchMode::Joystick;
+    }
+ 
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+    if(input_state.current_touch_mode != new_touch_mode) // Hide the cursor
+       gl_update = true;
+ 
+@@ -649,7 +649,7 @@ static void render_frame(void)
+ {
+    if (current_renderer == CurrentRenderer::None)
+    {
+- #ifdef HAVE_OPENGL
++ #if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+          if (enable_opengl && using_opengl)
+          {
+             // Try to initialize opengl, if it failed fallback to software
+@@ -665,11 +665,11 @@ static void render_frame(void)
+             if(using_opengl) deinitialize_opengl_renderer();
+ #endif
+             current_renderer = CurrentRenderer::Software;
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+          }
+ #endif
+    }
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+    if(using_opengl)
+    {
+       if (current_renderer == CurrentRenderer::Software) render_opengl_frame(true);
+@@ -716,7 +716,7 @@ static void render_frame(void)
+ 
+          video_cb((uint8_t*)screen_layout_data.buffer_ptr, screen_layout_data.buffer_width, screen_layout_data.buffer_height, screen_layout_data.buffer_width * sizeof(uint32_t));
+       }
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+    }
+ #endif
+ }
+@@ -881,7 +881,7 @@ static bool _handle_load_game(unsigned type, const struct retro_game_info *info)
+    check_variables(true);
+ 
+    // Initialize the opengl state if needed
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+    if (enable_opengl)
+       initialize_opengl();
+ #endif
+diff --git a/src/libretro/libretro_core_options.h b/src/libretro/libretro_core_options.h
+index e50715c..e3606a6 100644
+--- a/src/libretro/libretro_core_options.h
++++ b/src/libretro/libretro_core_options.h
+@@ -185,7 +185,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       "disabled"
+    },
+ #endif
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+    {
+       "melonds_opengl_renderer",
+       "OpenGL Renderer (Restart)",
+@@ -498,7 +498,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       },
+       "Bottom"
+    },
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+    {
+       "melonds_hybrid_ratio",
+       "Hybrid Ratio (OpenGL Only)",
+diff --git a/src/libretro/opengl.cpp b/src/libretro/opengl.cpp
+index 3806c75..3351624 100644
+--- a/src/libretro/opengl.cpp
++++ b/src/libretro/opengl.cpp
+@@ -41,7 +41,9 @@ static bool setup_opengl(void)
+ 
+    glBindAttribLocation(shader[2], 0, "vPosition");
+    glBindAttribLocation(shader[2], 1, "vTexcoord");
++#ifndef HAVE_OPENGLES
+    glBindFragDataLocation(shader[2], 0, "oColor");
++#endif
+ 
+    if (!OpenGL::LinkShaderProgram(shader))
+       return false;
+@@ -98,7 +100,17 @@ static void context_reset(void)
+       return;
+ 
+    glsm_ctl(GLSM_CTL_STATE_BIND, NULL);
+-   setup_opengl();
++   bool ok = setup_opengl();
++   if (!ok)
++   {
++      log_cb(RETRO_LOG_ERROR, "OpenGL ES 3.0 setup_opengl() failed, falling back to software rasterizer.\n");
++      GPU::DeInitRenderer();
++      GPU::InitRenderer(false);
++      glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL);
++      initialized_glsm = false;
++      using_opengl = false;
++      return;
++   }
+ 
+    if(using_opengl)
+       GPU::InitRenderer(true);
+@@ -131,10 +143,16 @@ bool initialize_opengl()
+ {
+    glsm_ctx_params_t params = {0};
+ 
++#if defined(HAVE_OPENGLES3)
++   params.context_type     = RETRO_HW_CONTEXT_OPENGLES3;
++   params.major            = 3;
++   params.minor            = 0;
++#else
+    // melonds wants an opengl 3.1 context, so glcore is required for mesa compatibility
+    params.context_type     = RETRO_HW_CONTEXT_OPENGL_CORE;
+    params.major            = 3;
+    params.minor            = 1;
++#endif
+    params.context_reset    = context_reset;
+    params.context_destroy  = context_destroy;
+    params.environ_cb       = environ_cb;
+@@ -171,7 +189,11 @@ void setup_opengl_frame_state(void)
+    GL_ShaderConfig.cursorPos[3] = -1.0f;
+ 
+    glBindBuffer(GL_UNIFORM_BUFFER, ubo);
++#ifdef HAVE_OPENGLES3
++   void* unibuf = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(GL_ShaderConfig), GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
++#else
+    void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);
++#endif
+    if (unibuf) memcpy(unibuf, &GL_ShaderConfig, sizeof(GL_ShaderConfig));
+    glUnmapBuffer(GL_UNIFORM_BUFFER);
+ 
+@@ -380,7 +402,11 @@ void render_opengl_frame(bool sw)
+       GL_ShaderConfig.cursorPos[3] = (((float)(input_state.touch_y) + (float)(CURSOR_SIZE)) / ((float)VIDEO_WIDTH * 1.5)) + 0.5f;
+ 
+       glBindBuffer(GL_UNIFORM_BUFFER, ubo);
++#ifdef HAVE_OPENGLES3
++      void* unibuf = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(GL_ShaderConfig), GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
++#else
+       void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);
++#endif
+       if (unibuf) memcpy(unibuf, &GL_ShaderConfig, sizeof(GL_ShaderConfig));
+       glUnmapBuffer(GL_UNIFORM_BUFFER);
+    }
+diff --git a/src/libretro/platform.cpp b/src/libretro/platform.cpp
+index 3a4f6f6..0de4b7c 100644
+--- a/src/libretro/platform.cpp
++++ b/src/libretro/platform.cpp
+@@ -418,7 +418,7 @@ namespace Platform
+ #endif
+    }
+ 
+-#ifdef HAVE_OPENGL
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES3)
+    void* GL_GetProcAddress(const char* proc)
+    {
+       return (void*)nullptr;
+diff --git a/src/libretro/shaders.h b/src/libretro/shaders.h
+index 5c89331..782cd53 100644
+--- a/src/libretro/shaders.h
++++ b/src/libretro/shaders.h
+@@ -16,6 +16,65 @@
+     with melonDS. If not, see http://www.gnu.org/licenses/.
+ */
+ 
++#ifdef HAVE_OPENGLES3
++const char* vertex_shader = R"(#version 300 es
++precision highp float;
++precision highp int;
++layout(std140) uniform uConfig
++{
++    vec2 uScreenSize;
++    uint u3DScale;
++    uint uFilterMode;
++    vec4 cursorPos;
++};
++in vec2 vPosition;
++in vec2 vTexcoord;
++smooth out vec2 fTexcoord;
++void main()
++{
++    vec4 fpos;
++    fpos.xy = ((vPosition * 2.0) / uScreenSize) - 1.0;
++    fpos.y *= -1.0;
++    fpos.z = 0.0;
++    fpos.w = 1.0;
++    gl_Position = fpos;
++    fTexcoord = vTexcoord;
++}
++)";
++
++const char* fragment_shader = R"(#version 300 es
++precision highp float;
++precision highp int;
++precision highp sampler2D;
++layout(std140) uniform uConfig
++{
++    vec2 uScreenSize;
++    uint u3DScale;
++    uint uFilterMode;
++    vec4 cursorPos;
++};
++
++uniform sampler2D ScreenTex;
++
++smooth in vec2 fTexcoord;
++
++layout(location = 0) out vec4 oColor;
++
++void main()
++{
++    vec4 pixel = texture(ScreenTex, fTexcoord);
++
++    // virtual cursor so you can see where you touch
++    if(fTexcoord.y >= 0.5 && fTexcoord.y <= 1.0) {
++        if(cursorPos.x <= fTexcoord.x && cursorPos.y <= fTexcoord.y && cursorPos.z >= fTexcoord.x && cursorPos.w >= fTexcoord.y) {
++            pixel = vec4(1.0 - pixel.r, 1.0 - pixel.g, 1.0 - pixel.b, pixel.a);
++        }
++    }
++
++    oColor = vec4(pixel.bgr, 1.0);
++}
++)";
++#else
+ const char* vertex_shader = R"(#version 140
+ layout(std140) uniform uConfig
+ {
+@@ -67,4 +126,5 @@ void main()
+ 
+     oColor = vec4(pixel.bgr, 1.0);
+ }
+-)";
+\ No newline at end of file
++)";
++#endif
+\ No newline at end of file

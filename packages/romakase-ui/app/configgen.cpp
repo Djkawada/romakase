@@ -591,6 +591,38 @@ int run_configgen_cli(int argc, char** argv) {
         return launch_native_game(system_id, rom_path, dry_run);
     }
 
+    // Nintendo DS games launch via standalone DraStic (ARM64) when installed for full-speed 60 FPS on H700.
+    if (lower_str(system_id) == "nds") {
+        const std::string drastic_dir = "/userdata/system/drastic";
+        const std::string drastic_bin = drastic_dir + "/drastic";
+        std::error_code ec;
+        if (fs::exists(drastic_bin, ec)) {
+            std::string rom_abs = fs::absolute(rom_path, ec).string();
+            if (rom_abs.empty()) rom_abs = rom_path;
+            if (dry_run) {
+                std::printf("emulator: drastic\nbin: %s\nrom: %s\n", drastic_bin.c_str(), rom_abs.c_str());
+                return 0;
+            }
+            if (chdir(drastic_dir.c_str()) != 0) {
+                std::perror("romakase-configgen: chdir drastic failed");
+                return 1;
+            }
+            const char* prev_ld = std::getenv("LD_LIBRARY_PATH");
+            std::string ld_path = drastic_dir + "/libs/h700:" + drastic_dir + "/libs";
+            if (prev_ld && *prev_ld) ld_path += std::string(":") + prev_ld;
+            setenv("LD_LIBRARY_PATH", ld_path.c_str(), 1);
+            if (std::getenv("WAYLAND_DISPLAY")) setenv("SDL_VIDEODRIVER", "wayland", 0);
+            char* const dargv[] = {
+                const_cast<char*>("drastic"),
+                const_cast<char*>(rom_abs.c_str()),
+                nullptr
+            };
+            execv(drastic_bin.c_str(), dargv);
+            std::perror("romakase-configgen: exec drastic failed");
+            return 127;
+        }
+    }
+
     PlayerConfig cfg;
     std::string err;
     if (!resolve_player_config(system_id, rom_path, cfg, err)) {

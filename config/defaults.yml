@@ -94,6 +94,27 @@ systems:
   gb:           { core: mgba,              shader: lcd }
   gbc:          { core: mgba,              shader: lcd }
   gba:          { core: mgba,              shader: lcd }
+  nds:
+    core: melonds
+    shader: sharp
+    scaling: fit
+    audio_latency: 128
+    fast_forward_rate: 3
+    rewind: false
+    core_options:
+      melonds_jit_enable: enabled
+      melonds_jit_block_size: "32"
+      melonds_jit_branch_optimisations: enabled
+      melonds_jit_literal_optimisations: enabled
+      melonds_jit_fast_memory: enabled
+      melonds_opengl_renderer: enabled
+      melonds_opengl_resolution: "1x native (256x192)"
+      melonds_opengl_better_polygons: disabled
+      melonds_opengl_filtering: nearest
+      melonds_threaded_renderer: enabled
+      melonds_screen_layout: "Top Only"
+      melonds_swapscreen_mode: Toggle
+      melonds_touch_mode: Joystick
 
   # Sega
   sg-1000:      { core: genesis_plus_gx,   shader: crt }
